@@ -7,8 +7,10 @@ from sqlalchemy.engine import Engine
 # SPEC §10: solo consultas predefinidas y parametrizadas.
 QUERIES = {
     "raciones_por_dia": "SELECT fecha, SUM(cantidad) AS total FROM raciones_vw WHERE fecha BETWEEN :desde AND :hasta GROUP BY fecha ORDER BY fecha",
-    "desperdicio_por_plato": "SELECT plato_id, AVG(pct_desperdicio) AS pct FROM desperdicio_vw WHERE fecha BETWEEN :desde AND :hasta GROUP BY plato_id",
+    "desperdicio_por_plato": "SELECT plato_id, ROUND(AVG(pct_desperdicio), 1)::float AS pct FROM desperdicio_vw WHERE fecha BETWEEN :desde AND :hasta GROUP BY plato_id",
     "becarios_inactivos": "SELECT estudiante_id FROM beca_uso_vw WHERE ultima_racion < :desde",
+    "asistencia_diaria": "SELECT fecha, total FROM asistencia_vw WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha",
+    "costo_por_racion": 'SELECT plato_id, ROUND(AVG(costo_bs), 2)::float AS "costoBs" FROM costo_vw WHERE fecha BETWEEN :desde AND :hasta GROUP BY plato_id',
 }
 
 

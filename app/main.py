@@ -38,7 +38,7 @@ from app.infrastructure.adapters.inbound.http import predicciones as http_predic
 from app.infrastructure.adapters.inbound.http import push as http_push
 from app.infrastructure.adapters.inbound.http import reportes as http_reportes
 from app.infrastructure.adapters.inbound.http import sagas as http_sagas
-from app.infrastructure.adapters.inbound.tareas import relojes
+from app.infrastructure.adapters.inbound.tareas import proyector_cqrs, relojes
 from app.infrastructure.adapters.inbound.telegram import sondeo
 from app.infrastructure.adapters.outbound.cqrs.consultas import ConsultasCqrs
 from app.infrastructure.adapters.outbound.disco.archivos_vision import ArchivosVisionDisco
@@ -186,6 +186,7 @@ def crear_app(c: Contenedor) -> FastAPI:
         relojes.iniciar_programador(c.programador, c.config.vigilancia, c.config.vigilancia_inicio_s)
         relojes.iniciar_respaldo(c.respaldo)
         relojes.precargar_cnn(c.vision)
+        proyector_cqrs.iniciar(c.base.ruta)
 
     @api.get("/health")
     def health() -> dict:
