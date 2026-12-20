@@ -16,6 +16,8 @@ QUERIES = {
 
 def _engine() -> Engine:
     url = os.getenv("CQRS_DATABASE_URL", "postgresql://cqrs:cqrs123@postgres-cqrs:5432/cqrs_read")
+    if url.startswith("postgresql://"):                 # el driver instalado es psycopg 3
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
     return create_engine(url, pool_pre_ping=True)
 
 
