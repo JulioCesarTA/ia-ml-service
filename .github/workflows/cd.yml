@@ -1,50 +1,42 @@
 name: cd
-# Al hacer commit en main: construye la imagen EN EL PC (runner propio, usa el caché de Docker), la sube al registro
-# y reinicia el servicio en el clúster EKS de AWS. Requiere el runner encendido (Escritorio\iniciar-runners.bat) y Docker Desktop abierto.
+# Al hacer commit en main: GitHub construye la imagen (con caché), la sube a ECR y reinicia el servicio en el clúster EKS "comedor".
+# Sin claves guardadas: entra a AWS por OIDC con el rol comedor-github (solo ECR comedor/* y el namespace comedor).
 on:
   workflow_dispatch:
   push:
     branches: [main]
 permissions:
   contents: read
-  packages: write
+  id-token: write
 concurrency:
   group: cd
   cancel-in-progress: true
+env:
+  AWS_REGION: us-west-2
+  AWS_ROLE: arn:aws:iam::012875038716:role/comedor-github
+  SERVICIO: ia-ml-service
 jobs:
   desplegar:
-    runs-on: [self-hosted, pc-julio]
-    defaults:
-      run:
-        shell: C:/gitbash/bin/bash.exe --noprofile --norc -e -o pipefail {0}
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: us-west-2
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Docker aislado (cada runner con su propia sesión)
-        run: |
-          DC="$RUNNER_TEMP/docker"; DCU="$(cygpath -u "$DC")"
-          mkdir -p "$DCU" && cp -r ~/.docker/. "$DCU/" 2>/dev/null || true
-          [ -f "$DCU/config.json" ] && sed -i '/credsStore/d;/credHelpers/d' "$DCU/config.json" || echo '{}' > "$DCU/config.json"
-          echo "DOCKER_CONFIG=$DC" >> "$GITHUB_ENV"
-
-      - name: Login en ECR
-        run: aws ecr get-login-password | docker login --username AWS --password-stdin 006419716393.dkr.ecr.us-west-2.amazonaws.com
-
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
       - name: Construir y subir la imagen
-        run: |
-          IMG=006419716393.dkr.ecr.us-west-2.amazonaws.com/comedor/ia-ml-service
-          docker build -t $IMG:latest .
-          docker push $IMG:latest
-
-      - name: Conectar con el clúster EKS
-        run: |
-          echo "KUBECONFIG=$RUNNER_TEMP/kube.yaml" >> "$GITHUB_ENV"
-          KUBECONFIG="$RUNNER_TEMP/kube.yaml" aws eks update-kubeconfig --name comedor
-
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/comedor/${{ env.SERVICIO }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
       - name: Reiniciar en EKS
         run: |
-          kubectl -n comedor rollout restart deploy/ia-ml-service
-          kubectl -n comedor rollout status deploy/ia-ml-service --timeout=600s
+          aws eks update-kubeconfig --name comedor
+          kubectl -n comedor rollout restart deploy/$SERVICIO
+          kubectl -n comedor rollout status deploy/$SERVICIO --timeout=600s
