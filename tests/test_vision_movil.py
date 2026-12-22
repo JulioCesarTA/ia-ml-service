@@ -1,11 +1,13 @@
-"""Registro de referencias y bandejas hechas en el celular: validaciones y que reenviar no duplique (sin red ni S3)."""
+"""Registro de referencias y bandejas hechas en el celular: validaciones y que reenviar no duplique (sin red ni S3).
+Al final, el mensaje de la web cuando el archivo subido no es una imagen."""
 import uuid
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from app.domain import fotos
-from app.main import contenedor
+from app.main import app, contenedor
 
 vision = contenedor.vision                   # caso de uso ServicioVision con sus adaptadores reales (SQLite, disco, S3)
 repo_vision = contenedor.repo_vision
@@ -85,3 +87,15 @@ def test_claves_de_s3_solo_dentro_de_las_carpetas_permitidas():
         assert not fotos.CLAVE_VALIDA.match(mala)
     assert fotos.CLAVE_VALIDA.match("bandejas/2026/11/abc123.jpg")
     assert fotos.clave_foto("ref", "abc", "2026-11-05") == "referencias/2026/11/abc.jpg"
+
+
+@pytest.mark.parametrize("ruta", ["referencia", "bandeja"])
+def test_un_archivo_que_no_es_imagen_da_un_mensaje_simple_y_no_guarda_nada(ruta):
+    """CU06 4.a: la pantalla muestra «No se pudo leer la imagen» (HTTP 400), sin el detalle interno de Pillow."""
+    campos = ({"plato_id": "plato-asado", "fecha": "2026-11-05", "turno": "ALMUERZO"} if ruta == "referencia"
+              else {"ref_id": vision.registrar_referencia_movil(_ref())["id"]})
+    antes = (len(vision.referencias(1000)), vision.resumen()["bandejas"])
+    r = TestClient(app).post(f"/ml/vision/{ruta}", data=campos,
+                             files={"file": ("no_es_imagen.png", b"\x00no es una imagen" * 500, "image/png")})
+    assert r.status_code == 400 and r.json()["detail"] == "No se pudo leer la imagen"
+    assert (len(vision.referencias(1000)), vision.resumen()["bandejas"]) == antes

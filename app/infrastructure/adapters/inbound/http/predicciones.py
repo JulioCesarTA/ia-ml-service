@@ -3,6 +3,7 @@
   - Clustering (no supervisado): agrupación de platos (mantener / ajustar / retirar).
   - Deep Learning (TensorFlow): porcentaje que se comió cada persona respecto a la porción de referencia."""
 import json
+import logging
 import time
 from datetime import date
 
@@ -16,7 +17,10 @@ from app.application.analitica.kpis import ServicioKpis
 from app.application.analitica.regresion import ServicioRegresion
 from app.application.analitica.vision import ServicioVision
 from app.application.reportes.fuentes import FuentesReportes
+from app.domain.errores import ImagenIlegible
 from app.infrastructure.adapters.inbound.http.esquemas.predicciones import BandejaMovilIn, DemandaIn, ReferenciaMovilIn, SubidaIn
+
+log = logging.getLogger("predicciones")
 
 
 def _movil(fn, datos):
@@ -75,9 +79,10 @@ def crear_router(regresion: ServicioRegresion, datos: DatosMenus, fuentes: Fuent
 
     # ----------------------------- deep learning: foto de bandeja -----------------------------
     @router.get("/vision/platos")
-    def vision_platos():
-        """Platos de los menús de hoy (o del último día con menú) para elegir al subir la referencia."""
-        filas = [x for x in datos.filas() if x["fecha"] <= date.today().isoformat()]
+    def vision_platos(fecha: str | None = None):
+        """Platos del menú de `fecha` (por defecto hoy) o, si ese día no hay menú, del último día anterior con menú."""
+        tope = fecha or date.today().isoformat()
+        filas = [x for x in datos.filas() if x["fecha"] <= tope]
         ultimo = max((x["fecha"] for x in filas), default=None)
         return {"hoy": date.today().isoformat(), "fecha": ultimo,
                 "platos": [{"platoId": x["platoId"], "turno": x["turno"], "fecha": x["fecha"]} for x in filas if x["fecha"] == ultimo]}
@@ -89,8 +94,11 @@ def crear_router(regresion: ServicioRegresion, datos: DatosMenus, fuentes: Fuent
         try:
             n = json.loads(nombres) if nombres else None
             return vision.registrar_referencia(await file.read(), plato_id, fecha, turno, n if isinstance(n, dict) else None)
-        except Exception as e:
-            raise HTTPException(400, f"No se pudo leer la imagen: {e}")
+        except ImagenIlegible as e:                  # «No se pudo leer la imagen», sin el detalle interno de Pillow
+            raise HTTPException(400, str(e))
+        except Exception:                            # el detalle técnico queda en el registro del servicio, no en pantalla
+            log.exception("no se pudo registrar la referencia")
+            raise HTTPException(400, "No se pudo registrar la referencia")
 
     @router.get("/vision/referencias")
     def vision_referencias():
@@ -100,10 +108,13 @@ def crear_router(regresion: ServicioRegresion, datos: DatosMenus, fuentes: Fuent
     async def vision_bandeja(file: UploadFile = File(...), ref_id: str = Form(...)):
         try:
             return vision.analizar_bandeja(await file.read(), ref_id)
+        except ImagenIlegible as e:                  # antes que ValueError: un archivo ilegible no es «referencia inexistente»
+            raise HTTPException(400, str(e))
         except ValueError as e:
             raise HTTPException(404, str(e))
-        except Exception as e:
-            raise HTTPException(400, f"No se pudo analizar la imagen: {e}")
+        except Exception:
+            log.exception("no se pudo analizar la bandeja")
+            raise HTTPException(400, "No se pudo analizar la imagen")
 
     @router.get("/vision/resumen")
     def vision_resumen():

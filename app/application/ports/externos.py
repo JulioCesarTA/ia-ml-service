@@ -81,7 +81,9 @@ class ProcesadorImagenes(Protocol):
 
     def nombre_modelo(self) -> str: ...
 
-    def cargar(self, datos: bytes) -> Any: ...
+    def cargar(self, datos: bytes) -> Any:
+        """Lanza ImagenIlegible (app.domain.errores) si los bytes no son una imagen que se pueda leer."""
+        ...
 
     def zonas(self, imagen: Any) -> tuple[Any, Any]:
         """(descriptor de cada zona [REJ*REJ, DIM], 'aspecto de comida' de cada zona [REJ*REJ]) como arreglos numpy."""

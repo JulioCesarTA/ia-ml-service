@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from app.domain.analitica.vision import CAPA, LADO, PESO_COLOR, REJ
+from app.domain.errores import ImagenIlegible
 
 _modelo = {"m": None, "nombre": ""}
 
@@ -35,7 +36,10 @@ class ProcesadorTensorFlow:
         return _modelo["nombre"]
 
     def cargar(self, datos: bytes) -> Image.Image:
-        return Image.open(io.BytesIO(datos)).convert("RGB")
+        try:
+            return Image.open(io.BytesIO(datos)).convert("RGB")
+        except Exception as e:                       # no es una imagen, está cortada o es demasiado grande (Pillow)
+            raise ImagenIlegible() from e
 
     def zonas(self, imagen: Image.Image) -> tuple[np.ndarray, np.ndarray]:
         """(descriptor de cada zona [3136, 144+3], 'aspecto de comida' de cada zona [3136])."""

@@ -213,15 +213,23 @@ class Asistente:
                                 "Apenas se acredite el pago te aviso aquí y te envío tu factura de Stripe.",
                            [[boton("🔄 Ya pagué, verificar", f"v:{r['reservaId']}")]])
             if s.get("qrDataUri"):
-                self.tg.enviar_foto(cid, _png(s["qrDataUri"]), "QR de pago")
+                self._foto(cid, _png(s["qrDataUri"]), "QR de pago")
             return
         cabecera = "✅ Reserva confirmada con tu beca (sin pago)." if con_beca else "✅ Reserva confirmada."
         self.tg.enviar(cid, f"{cabecera}\n{nombre}, {fecha} ({ETIQ_TURNO[turno].lower()}).\nMuestra este QR al ingresar:")
         self._enviar_qr_ingreso(cid, r.get("qr"))
 
+    def _foto(self, cid: str, png: bytes, pie: str) -> None:
+        """La foto del QR acompaña a un mensaje que ya trae el enlace o la confirmación: si no se puede enviar
+        (Telegram o n8n sin conexión), se anota y la respuesta sigue, en vez de perder también el mensaje."""
+        try:
+            self.tg.enviar_foto(cid, png, pie)
+        except Exception as e:
+            print(f"[telegram] no se pudo enviar la foto «{pie}»: {e}", flush=True)
+
     def _enviar_qr_ingreso(self, cid: str, qr: str | None) -> None:
         if qr and "::" in qr:
-            self.tg.enviar_foto(cid, _png(qr.split("::", 1)[1]), "QR de ingreso")
+            self._foto(cid, _png(qr.split("::", 1)[1]), "QR de ingreso")
 
     def _pendientes(self, cid: str) -> None:
         if not self._identidad.es_admin(cid):
